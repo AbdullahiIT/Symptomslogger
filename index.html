@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Chart — Symptom &amp; Pain Journal</title>
+<meta name="description" content="Log pain and symptoms in seconds, spot patterns over time, and generate a clean, doctor-ready PDF report — all stored privately in your browser." />
+<meta name="theme-color" content="#2F5D53" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Chart" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta property="og:title" content="Chart — Symptom & Pain Journal" />
+<meta property="og:description" content="Turn scattered symptoms into a clear timeline your doctor can use." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='14' fill='%23F6F7F4' stroke='%232F5D53' stroke-width='2'/%3E%3Cpath d='M6 16 L11 16 L13 10 L17 21 L19 16 L24 16' stroke='%232F5D53' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+<!-- Fonts: Space Grotesk (display) + Inter (body/UI) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Tailwind: compiled locally to styles.css (no runtime CDN dependency) -->
+<link rel="stylesheet" href="./styles.css" />
+<!-- Chart.js for trend visualizations (vendored locally) -->
+<script src="./vendor/chart.umd.js"></script>
+<!-- jsPDF + autotable for doctor-ready PDF export (vendored locally) -->
+<script src="./vendor/jspdf.umd.min.js"></script>
+<script src="./vendor/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+  :root{
+    /* ===== Design tokens ===== */
+    --paper: #F6F7F4;      /* app background — cool pale sage-white */
+    --surface: #FFFFFF;    /* cards / panels */
+    --surface-2: #EFF2ED;  /* recessed surfaces */
+    --ink: #17211D;        /* primary text */
+    --ink-soft: #4B5750;   /* secondary text */
+    --ink-faint: #8A9690;  /* tertiary text / placeholders */
+    --line: #DDE3DC;       /* hairlines / borders */
+
+    --pine: #2F5D53;       /* primary brand / accent */
+    --pine-deep: #1F4239;  /* pressed / dark accent */
+    --pine-soft: #E4EDE9;  /* tint bg for accent elements */
+
+    --pain-low: #5B8C6E;   /* 1-3 */
+    --pain-mid: #D9A441;   /* 4-6 */
+    --pain-high: #C1442D;  /* 7-10 */
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+    --space-9: 96px;
+
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 22px;
+    --radius-full: 999px;
+
+    --shadow-sm: 0 1px 2px rgba(23,33,29,0.05), 0 1px 1px rgba(23,33,29,0.04);
+    --shadow-md: 0 4px 6px rgba(23,33,29,0.04), 0 10px 24px rgba(23,33,29,0.07);
+    --shadow-lg: 0 12px 24px rgba(23,33,29,0.08), 0 24px 56px rgba(23,33,29,0.12);
+    --shadow-pine: 0 8px 22px rgba(47,93,83,0.28);
+
+    --grad-pine: linear-gradient(135deg, #367064 0%, #2F5D53 55%, #234a42 100%);
+    --grad-paper: linear-gradient(180deg, #F9FAF7 0%, #F4F6F1 100%);
+  }
+
+  *{ -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; background:var(--paper); color:var(--ink); }
+  body{
+    font-family: 'Inter', system-ui, sans-serif;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .font-display{ font-family:'Space Grotesk', 'Inter', sans-serif; letter-spacing:-0.01em; }
+  .tnum{ font-variant-numeric: tabular-nums; font-feature-settings:"tnum" 1; }
+
+  ::selection{ background: var(--pine); color:#fff; }
+
+  /* Focus visibility (accessibility floor) */
+  :focus-visible{
+    outline: 2.5px solid var(--pine);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  }
+
+  /* Signature wave-line motif */
+  .wave-path{
+    fill: none;
+    stroke: var(--pine);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1400;
+    stroke-dashoffset: 1400;
+    animation: draw-wave 2.2s cubic-bezier(.22,.61,.36,1) forwards;
+  }
+  .wave-path.delay{ animation-delay: .25s; opacity:.45; }
+  @keyframes draw-wave{ to{ stroke-dashoffset: 0; } }
+
+  .fade-up{
+    opacity:0;
+    transform: translateY(14px);
+    animation: fadeUp .7s cubic-bezier(.22,.61,.36,1) forwards;
+  }
+  @keyframes fadeUp{ to{ opacity:1; transform:none; } }
+
+  .grain{
+    background-image: radial-gradient(circle at 1px 1px, rgba(23,33,29,0.05) 1px, transparent 0);
+    background-size: 18px 18px;
+  }
+
+  /* Hero ambient glow */
+  .hero-glow{
+    position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(560px 420px at 82% -8%, rgba(47,93,83,0.10), transparent 60%),
+      radial-gradient(420px 320px at 8% 18%, rgba(217,164,65,0.08), transparent 60%);
+  }
+
+  /* Nav link underline */
+  .nav-link{ position:relative; padding-bottom:2px; transition: color .2s; }
+  .nav-link::after{
+    content:''; position:absolute; left:0; right:100%; bottom:-2px; height:1.5px;
+    background: var(--pine); transition: right .25s cubic-bezier(.22,.61,.36,1);
+  }
+  .nav-link:hover{ color: var(--ink); }
+  .nav-link:hover::after{ right:0; }
+
+  /* Floating hero preview card */
+  .preview-float{ animation: floaty 6s ease-in-out infinite; }
+  @keyframes floaty{ 0%,100%{ transform: translateY(0) rotate(0.4deg); } 50%{ transform: translateY(-10px) rotate(-0.4deg); } }
+  .toast-float{ animation: floaty 5s ease-in-out infinite; animation-delay: .4s; }
+
+  /* Feature cards */
+  .feature-card{
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 28px 24px;
+    transition: transform .25s cubic-bezier(.22,.61,.36,1), box-shadow .25s, border-color .25s;
+  }
+  .feature-card:hover{ transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: transparent; }
+  .feature-icon{
+    width:44px; height:44px; border-radius:12px;
+    display:flex; align-items:center; justify-content:center;
+    background: var(--pine-soft); color: var(--pine-deep);
+  }
+
+  /* Scroll-reveal */
+  .reveal{ opacity:0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.22,.61,.36,1), transform .7s cubic-bezier(.22,.61,.36,1); }
+  .reveal.is-visible{ opacity:1; transform:none; }
+
+  /* Smooth in-page navigation */
+  html{ scroll-behavior: smooth; }
+  section[id]{ scroll-margin-top: 24px; }
+  body{ overflow-x: hidden; }
+
+  /* Custom select styling (preflight strips the native look inconsistently) */
+  select{
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%234B5750' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 38px !important;
+  }
+
+  /* Inputs inherit the type system */
+  input, select, textarea, button{ font-family: inherit; font-size: inherit; color: var(--ink); }
+  input::placeholder, textarea::placeholder{ color: var(--ink-faint); }
+  input:focus, select:focus, textarea:focus{ outline:none; border-color: var(--pine) !important; box-shadow: 0 0 0 3px rgba(47,93,83,0.12); }
+
+  /* Range slider — consistent across engines */
+  input[type="range"]{
+    -webkit-appearance:none; appearance:none;
+    background: var(--surface-2);
+    border-radius: 999px; height: 8px; outline:none;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:26px; height:26px; border-radius:50%;
+    background:#fff; border:3px solid currentColor;
+    box-shadow: var(--shadow-sm); cursor:pointer;
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:22px; height:22px; border-radius:50%;
+    background:#fff; border:3px solid var(--pine);
+    box-shadow: var(--shadow-sm); cursor:pointer; border-color: currentColor;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .preview-float, .toast-float{ animation:none; }
+    html{ scroll-behavior: auto; }
+  }
+
+  /* ===== Elevated component styles ===== */
+  .btn-primary{
+    background: var(--grad-pine);
+    color:#fff;
+    box-shadow: var(--shadow-pine);
+    transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s, filter .18s;
+  }
+  .btn-primary:hover{ transform: translateY(-2px); box-shadow: 0 12px 30px rgba(47,93,83,0.34); filter:saturate(1.05); }
+  .btn-primary:active{ transform: translateY(0) scale(.98); }
+
+  .btn-ghost{
+    background: transparent; color: var(--ink);
+    border:1px solid var(--line);
+    transition: background .18s, border-color .18s, transform .18s;
+  }
+  .btn-ghost:hover{ background: var(--surface); border-color: var(--pine); transform: translateY(-1px); }
+
+  .card-soft{
+    background: var(--surface);
+    border:1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow .25s, transform .25s, border-color .25s;
+  }
+
+  .landing-bg{ background: var(--grad-paper); }
+
+  .glass-nav{
+    background: rgba(249,250,247,0.72);
+    backdrop-filter: saturate(180%) blur(14px);
+    -webkit-backdrop-filter: saturate(180%) blur(14px);
+  }
+
+  /* Gradient text accent */
+  .text-gradient{
+    background: linear-gradient(120deg, #2F5D53, #5B8C6E);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+</style>
+</head>
+<body class="antialiased">
+
+<!-- ============ LANDING ============ -->
+<section id="landing" class="relative overflow-hidden landing-bg">
+  <div class="absolute inset-0 grain pointer-events-none"></div>
+  <div class="hero-glow" aria-hidden="true"></div>
+
+  <!-- top bar -->
+  <header class="relative z-20 max-w-6xl mx-auto px-5 sm:px-8 pt-6 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+        <circle cx="15" cy="15" r="14" stroke="var(--pine)" stroke-width="2"/>
+        <path d="M6 16 L11 16 L13 10 L17 21 L19 16 L24 16" stroke="var(--pine)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="font-display font-semibold text-lg" style="color:var(--ink)">Chart</span>
+    </div>
+
+    <nav class="hidden md:flex items-center gap-8 text-sm font-medium" style="color:var(--ink-soft)">
+      <a href="#how" class="nav-link">How it works</a>
+      <a href="#features" class="nav-link">Features</a>
+      <a href="#report" class="nav-link">Doctor report</a>
+    </nav>
+
+    <button id="enterAppBtnTop" data-action="enter-app" class="btn-primary hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold px-5 py-2.5 rounded-full">
+      Open journal <span aria-hidden="true">→</span>
+    </button>
+  </header>
+
+  <!-- hero -->
+  <div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-12 sm:pt-16 pb-20 sm:pb-28">
+    <div class="grid lg:grid-cols-[1.05fr_0.95fr] gap-14 lg:gap-10 items-center">
+
+      <!-- left: copy -->
+      <div class="max-w-xl">
+        <p class="fade-up inline-flex items-center gap-2 text-xs font-bold tracking-[0.08em] uppercase mb-5 px-3 py-1.5 rounded-full"
+          style="color:var(--pine-deep); background:var(--pine-soft); animation-delay:.05s">
+          <span class="w-1.5 h-1.5 rounded-full" style="background:var(--pine)"></span>
+          For chronic pain, migraines &amp; flares
+        </p>
+        <h1 class="fade-up font-display text-[2.75rem] sm:text-[3.5rem] leading-[1.03] font-semibold tracking-tight" style="animation-delay:.12s">
+          Your pain has
+          <span class="relative inline-block whitespace-nowrap">
+            a pattern
+            <svg class="absolute left-0 -bottom-1 w-full" height="10" viewBox="0 0 240 10" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M2 7 C 40 2, 80 9, 120 5 S 200 2, 238 6" stroke="var(--pain-mid)" stroke-width="4" fill="none" stroke-linecap="round"/>
+            </svg>
+          </span>.
+          <br/>
+          <span style="color:var(--pine)">Now it has a voice.</span>
+        </h1>
+        <p class="fade-up mt-6 text-lg sm:text-xl leading-relaxed" style="color:var(--ink-soft); animation-delay:.22s">
+          Log how you feel in under five seconds. Chart turns scattered symptoms into a clear timeline your doctor can actually use — no app-store account, no clinic login, just your record.
+        </p>
+        <div class="fade-up mt-9 flex flex-wrap items-center gap-3" style="animation-delay:.32s">
+          <button id="enterAppBtn" data-action="enter-app" class="btn-primary font-semibold px-7 py-4 rounded-full text-[15px]">
+            Start your journal — it's free
+          </button>
+          <a href="#how" class="btn-ghost font-semibold px-6 py-4 rounded-full inline-flex items-center gap-1.5 text-[15px]">
+            See how it works <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+        <div class="fade-up mt-8 flex items-center gap-5 flex-wrap" style="animation-delay:.4s">
+          <p class="text-sm flex items-center gap-1.5" style="color:var(--ink-faint)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a4 4 0 100-8 4 4 0 000 8z M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z"/></svg>
+            No sign-up required
+          </p>
+          <p class="text-sm flex items-center gap-1.5" style="color:var(--ink-faint)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Stays on your device
+          </p>
+        </div>
+      </div>
+
+      <!-- right: live product preview -->
+      <div class="relative fade-up" style="animation-delay:.28s">
+        <div class="preview-float relative mx-auto max-w-sm">
+          <div class="rounded-[28px] p-5 sm:p-6" style="background:var(--surface); box-shadow:var(--shadow-lg); border:1px solid var(--line);">
+            <div class="flex items-center justify-between mb-5">
+              <span class="text-xs font-bold tracking-wide uppercase" style="color:var(--ink-faint)">Today, 2:14 PM</span>
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full" style="background:var(--pine-soft); color:var(--pine-deep)">🔥 6 day streak</span>
+            </div>
+
+            <div class="flex items-end justify-between mb-2">
+              <span class="text-sm font-semibold">Pain level</span>
+              <span class="font-display text-4xl font-bold tnum" style="color:var(--pain-mid)" id="demoPainNum">6</span>
+            </div>
+            <div class="relative h-2.5 rounded-full mb-1.5" style="background:var(--surface-2)">
+              <div class="absolute inset-y-0 left-0 rounded-full" style="width:60%; background:linear-gradient(90deg, var(--pain-low), var(--pain-mid));"></div>
+              <div class="absolute -top-1.5" style="left:calc(60% - 10px)">
+                <div class="w-5 h-5 rounded-full border-[3px]" style="background:#fff; border-color:var(--pain-mid); box-shadow:var(--shadow-sm)"></div>
+              </div>
+            </div>
+            <div class="flex justify-between text-[11px] mb-5" style="color:var(--ink-faint)">
+              <span>Barely there</span><span>Worst possible</span>
+            </div>
+
+            <span class="text-xs font-semibold block mb-2.5" style="color:var(--ink-soft)">What's going on?</span>
+            <div class="flex flex-wrap gap-2 mb-6">
+              <span class="px-3 py-1.5 rounded-full text-xs font-medium text-white" style="background:var(--pine)">Migraine</span>
+              <span class="px-3 py-1.5 rounded-full text-xs font-medium" style="background:var(--surface-2); color:var(--ink-soft)">Nausea</span>
+              <span class="px-3 py-1.5 rounded-full text-xs font-medium" style="background:var(--surface-2); color:var(--ink-soft)">Fatigue</span>
+            </div>
+
+            <div class="w-full py-3.5 rounded-2xl text-white font-semibold text-sm text-center" style="background:var(--pine)">
+              Save entry
+            </div>
+          </div>
+
+          <!-- floating mini trend card -->
+          <div class="absolute -left-8 sm:-left-14 -bottom-8 w-44 rounded-2xl p-3.5 hidden sm:block" style="background:var(--surface); box-shadow:var(--shadow-lg); border:1px solid var(--line);">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wide" style="color:var(--ink-faint)">7-day avg</span>
+              <span class="text-[11px] font-bold" style="color:var(--pain-low)">↓ 18%</span>
+            </div>
+            <svg viewBox="0 0 140 40" class="w-full h-10" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M2,30 C15,32 22,15 35,18 C48,21 55,8 68,10 C81,12 88,25 101,22 C114,19 121,5 138,8" fill="none" stroke="var(--pine)" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <!-- floating saved toast -->
+          <div class="absolute -right-4 sm:-right-8 -top-5 rounded-2xl px-4 py-2.5 hidden sm:flex items-center gap-2 toast-float" style="background:var(--pine-deep); box-shadow:var(--shadow-lg);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            <span class="text-white text-xs font-semibold">Log saved</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- signature wave divider -->
+  <div class="relative max-w-6xl mx-auto px-5 sm:px-8 pb-4" aria-hidden="true">
+    <svg viewBox="0 0 1200 120" class="w-full h-auto opacity-70" preserveAspectRatio="none">
+      <path class="wave-path" d="M0,80 C70,85 100,40 160,35 C220,30 250,100 310,105 C370,110 390,20 450,15 C510,10 545,90 600,95 C660,100 690,25 750,20 C810,15 840,75 900,80 C960,85 990,45 1050,40 C1100,36 1150,65 1200,68" />
+    </svg>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS ============ -->
+<section id="how" class="relative py-20 sm:py-28" style="background:var(--surface);">
+  <div class="max-w-6xl mx-auto px-5 sm:px-8">
+    <div class="reveal max-w-xl mb-14 sm:mb-16">
+      <p class="text-xs font-bold tracking-[0.08em] uppercase mb-3" style="color:var(--pine)">The three-step flow</p>
+      <h2 class="font-display text-3xl sm:text-[2.5rem] font-semibold leading-tight">From flare-up to appointment, in three steps.</h2>
+    </div>
+
+    <div class="grid sm:grid-cols-3 gap-6 sm:gap-8">
+      <div class="reveal" style="transition-delay:.05s">
+        <span class="font-display text-5xl font-bold block mb-4" style="color:var(--pine-soft)">01</span>
+        <h3 class="font-display text-xl font-semibold mb-2">Log the moment</h3>
+        <p class="text-[15px] leading-relaxed" style="color:var(--ink-soft)">Slide the pain scale, tap a symptom chip, done. Add location, triggers or meds only if you want to.</p>
+      </div>
+      <div class="reveal" style="transition-delay:.15s">
+        <span class="font-display text-5xl font-bold block mb-4" style="color:var(--pine-soft)">02</span>
+        <h3 class="font-display text-xl font-semibold mb-2">Watch the pattern form</h3>
+        <p class="text-[15px] leading-relaxed" style="color:var(--ink-soft)">Every entry joins your timeline. Trends surface your averages, peaks and most frequent symptoms automatically.</p>
+      </div>
+      <div class="reveal" style="transition-delay:.25s">
+        <span class="font-display text-5xl font-bold block mb-4" style="color:var(--pine-soft)">03</span>
+        <h3 class="font-display text-xl font-semibold mb-2">Hand your doctor the truth</h3>
+        <p class="text-[15px] leading-relaxed" style="color:var(--ink-soft)">Export a clean, chronological PDF in one tap — no more "it's hard to describe."</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
+<section id="features" class="relative py-20 sm:py-28" style="background:var(--paper);">
+  <div class="max-w-6xl mx-auto px-5 sm:px-8">
+    <div class="reveal max-w-xl mb-14 sm:mb-16">
+      <p class="text-xs font-bold tracking-[0.08em] uppercase mb-3" style="color:var(--pine)">Everything in one place</p>
+      <h2 class="font-display text-3xl sm:text-[2.5rem] font-semibold leading-tight">Simple to open daily. Powerful when you need it.</h2>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div class="reveal feature-card" style="transition-delay:.03s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">Five-second logging</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">A pain slider and symptom chips are all most entries need. Extra detail is there when you want it, never in the way.</p>
+      </div>
+      <div class="reveal feature-card" style="transition-delay:.08s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">Searchable history</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">Every entry, grouped by day, filterable by symptom or date range. Edit or delete anything, any time.</p>
+      </div>
+      <div class="reveal feature-card" style="transition-delay:.13s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">Trends that explain themselves</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">Charts for pain-over-time and symptom frequency, plus the stats that matter: average, peak, and streaks.</p>
+      </div>
+      <div class="reveal feature-card" style="transition-delay:.18s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z M14 2v6h6"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">Doctor-ready PDF report</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">A clean, dated, chronological export built to be read in a 10-minute appointment — not skimmed and set aside.</p>
+      </div>
+      <div class="reveal feature-card" style="transition-delay:.23s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">CSV &amp; backup, always</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">Export raw data as CSV, or back up your whole journal as a file you control and can restore anytime.</p>
+      </div>
+      <div class="reveal feature-card" style="transition-delay:.28s">
+        <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3 class="font-display text-lg font-semibold mb-1.5 mt-4">Private by default</h3>
+        <p class="text-sm leading-relaxed" style="color:var(--ink-soft)">No account, no server, no ads. Your entries live in this browser until you choose to export them.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REPORT PREVIEW ============ -->
+<section id="report" class="relative py-20 sm:py-28 overflow-hidden" style="background:var(--pine-deep);">
+  <div class="max-w-6xl mx-auto px-5 sm:px-8">
+    <div class="grid lg:grid-cols-2 gap-14 items-center">
+      <div class="reveal">
+        <p class="text-xs font-bold tracking-[0.08em] uppercase mb-3" style="color:#9FC2B7">The part your doctor sees</p>
+        <h2 class="font-display text-3xl sm:text-[2.5rem] font-semibold leading-tight text-white">"It's hard to describe" becomes a one-page timeline.</h2>
+        <p class="mt-5 text-[17px] leading-relaxed" style="color:#C9DBD4">
+          Pick a date range, tap export, and Chart lays out every entry — date, time, pain level, symptom and detail — in
+          the plain chronological format clinicians actually want. No account needed on their end either.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <button id="enterAppBtnReport" data-action="enter-app" class="font-semibold px-6 py-3.5 rounded-full text-sm transition-transform active:scale-95" style="background:#fff; color:var(--pine-deep);">
+            Try the report builder
+          </button>
+        </div>
+      </div>
+
+      <div class="reveal" style="transition-delay:.1s">
+        <div class="rounded-2xl overflow-hidden" style="background:#fff; box-shadow:var(--shadow-lg);">
+          <div class="px-5 py-4" style="background:var(--pine);">
+            <p class="text-white font-display font-semibold text-sm">Symptom &amp; Pain Journal — Report</p>
+            <p class="text-[11px] mt-0.5" style="color:#C9DBD4">Jul 12 – Aug 8, 2026 · 24 entries</p>
+          </div>
+          <table class="w-full text-xs">
+            <thead>
+              <tr style="background:var(--surface-2); color:var(--ink-soft)">
+                <th class="text-left font-semibold px-3.5 py-2">Date</th>
+                <th class="text-left font-semibold px-3.5 py-2">Pain</th>
+                <th class="text-left font-semibold px-3.5 py-2">Symptom</th>
+                <th class="text-left font-semibold px-3.5 py-2">Detail</th>
+              </tr>
+            </thead>
+            <tbody style="color:var(--ink-soft)">
+              <tr class="border-t" style="border-color:var(--line)"><td class="px-3.5 py-2.5 tnum">Aug 8, 9:12 AM</td><td class="px-3.5 py-2.5 font-semibold tnum" style="color:var(--pain-high)">8/10</td><td class="px-3.5 py-2.5">Migraine</td><td class="px-3.5 py-2.5">Left temple · Took: sumatriptan</td></tr>
+              <tr class="border-t" style="border-color:var(--line)"><td class="px-3.5 py-2.5 tnum">Aug 6, 3:40 PM</td><td class="px-3.5 py-2.5 font-semibold tnum" style="color:var(--pain-mid)">5/10</td><td class="px-3.5 py-2.5">Nausea</td><td class="px-3.5 py-2.5">Trigger: skipped meal</td></tr>
+              <tr class="border-t" style="border-color:var(--line)"><td class="px-3.5 py-2.5 tnum">Aug 4, 7:05 AM</td><td class="px-3.5 py-2.5 font-semibold tnum" style="color:var(--pain-low)">3/10</td><td class="px-3.5 py-2.5">Back pain</td><td class="px-3.5 py-2.5">Lower back · 1–4 hours</td></tr>
+              <tr class="border-t" style="border-color:var(--line)"><td class="px-3.5 py-2.5 tnum">Aug 2, 8:52 PM</td><td class="px-3.5 py-2.5 font-semibold tnum" style="color:var(--pain-high)">7/10</td><td class="px-3.5 py-2.5">Migraine</td><td class="px-3.5 py-2.5">Trigger: poor sleep</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FINAL CTA ============ -->
+<section class="relative py-24 sm:py-32 overflow-hidden" style="background:var(--paper);">
+  <div class="absolute inset-0 grain pointer-events-none"></div>
+  <div class="relative max-w-3xl mx-auto px-5 sm:px-8 text-center reveal">
+    <h2 class="font-display text-3xl sm:text-5xl font-semibold leading-tight">Start today's entry.<br/>It takes less time than reading this page did.</h2>
+    <button id="enterAppBtnBottom" data-action="enter-app" class="btn-primary mt-9 font-semibold px-8 py-4 rounded-full text-[15px]">
+      Start your journal — it's free
+    </button>
+    <p class="mt-5 text-sm" style="color:var(--ink-faint)">No sign-up. No ads. Just your record, ready when your doctor is.</p>
+  </div>
+  <div class="relative max-w-6xl mx-auto px-5 sm:px-8 mt-16" aria-hidden="true">
+    <svg viewBox="0 0 1200 100" class="w-full h-auto opacity-50" preserveAspectRatio="none">
+      <path class="wave-path" d="M0,50 C80,60 120,20 200,25 C280,30 320,80 400,75 C480,70 520,15 600,18 C680,21 720,70 800,65 C880,60 920,25 1000,28 C1060,30 1100,55 1200,50" />
+    </svg>
+  </div>
+</section>
+
+<footer class="py-8 border-t" style="border-color:var(--line); background:var(--paper);">
+  <div class="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm" style="color:var(--ink-faint)">
+    <span>© 2026 Chart. A personal symptom journal — not a substitute for medical advice.</span>
+    <span>Made for the days words aren't enough.</span>
+  </div>
+</footer>
+
+<!-- ============ APP SHELL ============ -->
+<div id="appRoot" class="hidden" style="min-height:100vh; background:var(--paper);">
+
+  <!-- Desktop / tablet top nav -->
+  <header class="sticky top-0 z-30 glass-nav border-b" style="border-color:var(--line);">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <svg width="26" height="26" viewBox="0 0 30 30" fill="none">
+          <circle cx="15" cy="15" r="14" stroke="var(--pine)" stroke-width="2"/>
+          <path d="M6 16 L11 16 L13 10 L17 21 L19 16 L24 16" stroke="var(--pine)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="font-display font-semibold text-base">Chart</span>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-1" role="tablist" aria-label="Main sections">
+        <!-- tab buttons injected by JS (data-driven, see TABS) -->
+        <div id="desktopTabs" class="flex items-center gap-1"></div>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <span id="saveIndicator" class="text-xs font-medium opacity-0 transition-opacity" style="color:var(--pine);">Saved</span>
+        <button id="backToLanding" data-action="back-home" class="text-sm font-medium px-3 py-2 rounded-full hover:bg-black/5 transition-colors" style="color:var(--ink-soft);">
+          ← Home
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main content -->
+  <main class="max-w-6xl mx-auto px-5 sm:px-8 pt-6 sm:pt-8 pb-28 md:pb-16">
+    <div id="view-log" class="view-panel"></div>
+    <div id="view-history" class="view-panel hidden"></div>
+    <div id="view-trends" class="view-panel hidden"></div>
+    <div id="view-report" class="view-panel hidden"></div>
+    <div id="view-settings" class="view-panel hidden"></div>
+  </main>
+
+  <!-- Mobile bottom tab bar -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t" role="tablist" aria-label="Main sections"
+    style="background:rgba(255,255,255,0.96); border-color:var(--line); backdrop-filter:blur(8px); padding-bottom: env(safe-area-inset-bottom);">
+    <div id="mobileTabs" class="grid grid-cols-5"></div>
+  </nav>
+</div>
+
+<script>
+/* =========================================================
+   CHART — Symptom & Pain Journal
+   Stage 2: navigation shell + persistent storage layer
+   ========================================================= */
+
+const TABS = [
+  { id: 'log',      label: 'Log',      icon: 'M12 5v14M5 12h14' },
+  { id: 'history',  label: 'History',  icon: 'M4 6h16M4 12h16M4 18h10' },
+  { id: 'trends',   label: 'Trends',   icon: 'M4 19V9M10 19V5M16 19v-7M22 19H2' },
+  { id: 'report',   label: 'Report',   icon: 'M6 2h9l5 5v15H6z M14 2v6h6' },
+  { id: 'settings', label: 'Settings', icon: 'M12 8a4 4 0 100 8 4 4 0 000-8z M4 12h2m12 0h2M12 4v2m0 12v2' },
+];
+
+const STORAGE_KEY = 'chart:data:v1';
+
+const DEFAULT_DATA = {
+  profile: { conditionFocus: '', createdAt: null },
+  settings: { reminderNote: false },
+  entries: [], // { id, ts, painLevel, symptom, location, duration, triggers, medication, mood, notes }
+};
+
+/* ---------- Storage helpers (browser localStorage — persists per device/browser) ---------- */
+const Store = {
+  async load() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+      return structuredClone(DEFAULT_DATA);
+    } catch (e) {
+      // storage unavailable (private browsing, disabled storage, corrupt data) — start fresh
+      console.warn('Local storage unavailable, starting with a fresh journal.', e);
+      return structuredClone(DEFAULT_DATA);
+    }
+  },
+  async save(data) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (e) {
+      console.error('Storage save failed', e);
+      return false;
+    }
+  }
+};
+
+/* ---------- App state ---------- */
+const AppState = {
+  data: structuredClone(DEFAULT_DATA),
+  activeTab: 'log',
+  ready: false,
+};
+
+let saveTimer = null;
+function queueSave() {
+  const indicator = document.getElementById('saveIndicator');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const ok = await Store.save(AppState.data);
+    if (indicator) {
+      indicator.textContent = ok ? 'Saved' : 'Save failed';
+      indicator.style.color = ok ? 'var(--pine)' : 'var(--pain-high)';
+      indicator.style.opacity = '1';
+      setTimeout(() => { indicator.style.opacity = '0'; }, 1400);
+    }
+  }, 350);
+}
+
+/* ---------- Navigation ---------- */
+function iconSvg(d, cls) {
+  return `<svg class="${cls}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+}
+
+function renderNav() {
+  const desktop = document.getElementById('desktopTabs');
+  const mobile = document.getElementById('mobileTabs');
+  desktop.innerHTML = TABS.map(t => `
+    <button data-tab="${t.id}" class="tab-btn-desktop text-sm font-medium px-4 py-2 rounded-full transition-colors"
+      role="tab" aria-selected="${AppState.activeTab === t.id}"
+      style="${AppState.activeTab === t.id ? 'background:var(--pine-soft); color:var(--pine-deep);' : 'color:var(--ink-soft);'}">
+      ${t.label}
+    </button>`).join('');
+
+  mobile.innerHTML = TABS.map(t => `
+    <button data-tab="${t.id}" class="tab-btn-mobile flex flex-col items-center justify-center gap-1 py-2.5" role="tab" aria-selected="${AppState.activeTab === t.id}"
+      style="color:${AppState.activeTab === t.id ? 'var(--pine)' : 'var(--ink-faint)'}">
+      ${iconSvg(t.icon, 'mx-auto')}
+      <span class="text-[11px] font-medium">${t.label}</span>
+    </button>`).join('');
+
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => setActiveTab(btn.getAttribute('data-tab')));
+  });
+}
+
+function setActiveTab(tabId) {
+  AppState.activeTab = tabId;
+  TABS.forEach(t => {
+    document.getElementById('view-' + t.id).classList.toggle('hidden', t.id !== tabId);
+  });
+  renderNav();
+  if (typeof window['render_' + tabId] === 'function') {
+    window['render_' + tabId]();
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ---------- App entry / transition from landing ---------- */
+async function enterApp(targetTab) {
+  // Resolve the destination tab. Direct addEventListener passes a click Event as
+  // the first arg, so only accept a real, known tab id — otherwise open the Log
+  // (symptom-entry) screen, which is where every "start / open journal" button lands.
+  const tab = (typeof targetTab === 'string' && TABS.some(t => t.id === targetTab)) ? targetTab : 'log';
+
+  // Reveal the app shell FIRST, so navigation always works even if data load hiccups.
+  document.getElementById('landing').classList.add('hidden');
+  document.getElementById('appRoot').classList.remove('hidden');
+  document.getElementById('enterAppBtnTop')?.classList.remove('hidden');
+
+  try {
+    if (!AppState.ready) {
+      AppState.data = await Store.load();
+      if (!AppState.data || typeof AppState.data !== 'object' || !Array.isArray(AppState.data.entries)) {
+        AppState.data = structuredClone(DEFAULT_DATA);
+      }
+      if (!AppState.data.profile) AppState.data.profile = { conditionFocus: '', createdAt: null };
+      if (!AppState.data.profile.createdAt) {
+        AppState.data.profile.createdAt = new Date().toISOString();
+        queueSave();
+      }
+      AppState.ready = true;
+    }
+  } catch (err) {
+    console.error('Data load failed, starting fresh:', err);
+    AppState.data = structuredClone(DEFAULT_DATA);
+    AppState.ready = true;
+  }
+
+  AppState.activeTab = tab;
+  renderNav();
+  setActiveTab(tab);
+  window.scrollTo({ top: 0 });
+}
+
+document.getElementById('enterAppBtn')?.addEventListener('click', enterApp);
+document.getElementById('enterAppBtnTop')?.addEventListener('click', enterApp);
+document.getElementById('enterAppBtnReport')?.addEventListener('click', enterApp);
+document.getElementById('enterAppBtnBottom')?.addEventListener('click', enterApp);
+document.getElementById('enterAppBtnTop')?.classList.remove('hidden');
+document.getElementById('backToLanding')?.addEventListener('click', backToLanding);
+
+function backToLanding() {
+  document.getElementById('appRoot').classList.add('hidden');
+  document.getElementById('landing').classList.remove('hidden');
+  window.scrollTo({ top: 0 });
+}
+
+/* Delegated fallback: even if direct wiring is ever missed, these always work */
+document.addEventListener('click', (ev) => {
+  const enter = ev.target.closest('[data-action="enter-app"], #enterAppBtn, #enterAppBtnTop, #enterAppBtnReport, #enterAppBtnBottom');
+  if (enter) { ev.preventDefault(); enterApp(); return; }
+  const back = ev.target.closest('#backToLanding, [data-action="back-home"]');
+  if (back) { ev.preventDefault(); backToLanding(); return; }
+});
+
+renderNav();
+
+/* Scroll-reveal for landing sections below the fold */
+(function initScrollReveal() {
+  const targets = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window) || targets.length === 0) {
+    targets.forEach(t => t.classList.add('is-visible'));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+  targets.forEach(t => io.observe(t));
+})();
+
+/* =========================================================
+   Stage 3: Quick Log view
+   ========================================================= */
+
+const SYMPTOM_PRESETS = [
+  'Headache', 'Migraine', 'Nausea', 'Back pain', 'Joint pain',
+  'Fatigue', 'Dizziness', 'Stomach pain', 'Muscle cramping', 'Chest tightness'
+];
+const BODY_LOCATIONS = ['Head', 'Neck', 'Shoulder', 'Chest', 'Abdomen', 'Lower back', 'Upper back', 'Hip', 'Arm', 'Leg', 'Joint(s)', 'Whole body', 'Other'];
+const DURATIONS = ['Just started', '< 1 hour', '1–4 hours', '4–12 hours', 'All day', 'Multiple days'];
+const MOODS = [
+  { v: 'low',  label: 'Low',  icon: '🙁' },
+  { v: 'okay', label: 'Okay', icon: '😐' },
+  { v: 'good', label: 'Good', icon: '🙂' },
+];
+
+const LogForm = {
+  painLevel: 5,
+  symptom: '',
+  customSymptom: '',
+  location: '',
+  duration: '',
+  triggers: '',
+  medication: '',
+  mood: '',
+  notes: '',
+  detailsOpen: false,
+};
+
+function resetLogForm() {
+  LogForm.painLevel = 5;
+  LogForm.symptom = '';
+  LogForm.customSymptom = '';
+  LogForm.location = '';
+  LogForm.duration = '';
+  LogForm.triggers = '';
+  LogForm.medication = '';
+  LogForm.mood = '';
+  LogForm.notes = '';
+  LogForm.detailsOpen = false;
+}
+
+function painColor(level) {
+  if (level <= 3) return 'var(--pain-low)';
+  if (level <= 6) return 'var(--pain-mid)';
+  return 'var(--pain-high)';
+}
+function painWord(level) {
+  const words = ['', 'Minimal', 'Mild', 'Mild', 'Uncomfortable', 'Moderate', 'Moderate', 'Severe', 'Severe', 'Intense', 'Worst possible'];
+  return words[level] || '';
+}
+
+function currentStreak() {
+  const days = new Set(AppState.data.entries.map(e => new Date(e.ts).toDateString()));
+  let streak = 0;
+  let cursor = new Date();
+  while (days.has(cursor.toDateString())) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function render_log() {
+  const el = document.getElementById('view-log');
+  const streak = currentStreak();
+  const totalEntries = AppState.data.entries.length;
+
+  el.innerHTML = `
+    <div class="max-w-xl mx-auto fade-up" style="animation-delay:0s">
+      <div class="flex items-center justify-between mb-5">
+        <div>
+          <h1 class="font-display text-2xl font-semibold">How are you feeling?</h1>
+          <p class="text-sm mt-1" style="color:var(--ink-soft)">Takes about five seconds.</p>
+        </div>
+        ${totalEntries > 0 ? `
+        <div class="text-right shrink-0 pl-3">
+          <div class="tnum font-display text-2xl font-semibold" style="color:var(--pine)">${streak}</div>
+          <div class="text-xs" style="color:var(--ink-faint)">day streak</div>
+        </div>` : ''}
+      </div>
+
+      <div class="rounded-3xl p-5 sm:p-7" style="background:var(--surface); box-shadow:var(--shadow-md); border:1px solid var(--line)">
+
+        <!-- Pain level -->
+        <div>
+          <div class="flex items-end justify-between mb-2">
+            <label for="painSlider" class="text-sm font-semibold" style="color:var(--ink)">Pain level</label>
+            <div class="flex items-baseline gap-2">
+              <span id="painValueDisplay" class="tnum font-display text-4xl font-bold" style="color:${painColor(LogForm.painLevel)}">${LogForm.painLevel}</span>
+              <span class="text-sm" style="color:var(--ink-faint)">/ 10</span>
+            </div>
+          </div>
+          <input id="painSlider" type="range" min="1" max="10" step="1" value="${LogForm.painLevel}"
+            class="w-full" style="accent-color:${painColor(LogForm.painLevel)}; height:8px;" aria-label="Pain level from 1 to 10" />
+          <div class="flex justify-between text-xs mt-1.5" style="color:var(--ink-faint)">
+            <span>1 · Barely there</span>
+            <span id="painWordLabel" class="font-medium" style="color:${painColor(LogForm.painLevel)}">${painWord(LogForm.painLevel)}</span>
+            <span>10 · Worst possible</span>
+          </div>
+        </div>
+
+        <!-- Symptom chips -->
+        <div class="mt-7">
+          <label class="text-sm font-semibold block mb-2.5">What's going on?</label>
+          <div id="symptomChips" class="flex flex-wrap gap-2"></div>
+          <input id="customSymptomInput" type="text" placeholder="Describe it in your own words…"
+            class="mt-2.5 w-full px-4 py-2.5 rounded-xl text-sm border ${LogForm.symptom === '__custom__' ? '' : 'hidden'}"
+            style="border-color:var(--line); background:var(--surface-2);" value="${escapeHtml(LogForm.customSymptom)}" />
+        </div>
+
+        <!-- Expand details -->
+        <button id="toggleDetails" type="button" class="mt-6 flex items-center gap-1.5 text-sm font-medium" style="color:var(--pine)">
+          <span id="toggleDetailsIcon" style="transform:${LogForm.detailsOpen ? 'rotate(90deg)' : 'none'}; transition: transform .2s;">›</span>
+          ${LogForm.detailsOpen ? 'Hide extra detail' : 'Add more detail (optional)'}
+        </button>
+
+        <div id="detailsPanel" class="${LogForm.detailsOpen ? '' : 'hidden'} mt-4 grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">Where on your body</label>
+            <select id="locationSelect" class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);">
+              <option value="">Not specified</option>
+              ${BODY_LOCATIONS.map(l => `<option value="${l}" ${LogForm.location === l ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">How long it's lasted</label>
+            <select id="durationSelect" class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);">
+              <option value="">Not specified</option>
+              ${DURATIONS.map(d => `<option value="${d}" ${LogForm.duration === d ? 'selected' : ''}>${d}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">Possible trigger</label>
+            <input id="triggersInput" type="text" placeholder="e.g. skipped sleep, weather, stress"
+              class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);"
+              value="${escapeHtml(LogForm.triggers)}" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">Medication taken</label>
+            <input id="medicationInput" type="text" placeholder="e.g. 400mg ibuprofen"
+              class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);"
+              value="${escapeHtml(LogForm.medication)}" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="text-xs font-semibold block mb-2" style="color:var(--ink-soft)">Overall mood</label>
+            <div id="moodChips" class="flex gap-2"></div>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">Notes</label>
+            <textarea id="notesInput" rows="2" placeholder="Anything else worth remembering…"
+              class="w-full px-3.5 py-2.5 rounded-xl text-sm border resize-none" style="border-color:var(--line); background:var(--surface-2);">${escapeHtml(LogForm.notes)}</textarea>
+          </div>
+        </div>
+
+        <button id="saveLogBtn" class="mt-7 w-full py-4 rounded-2xl text-white font-semibold text-base transition-transform active:scale-[0.98]"
+          style="background:var(--pine); box-shadow:var(--shadow-md);">
+          Save entry
+        </button>
+      </div>
+
+      <div id="savedToast" class="hidden mt-4 rounded-2xl px-5 py-4 flex items-center gap-3" style="background:var(--pine-soft); color:var(--pine-deep);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        <span class="text-sm font-semibold">Log saved. That's one more data point for your doctor.</span>
+      </div>
+    </div>
+  `;
+
+  renderSymptomChips();
+  renderMoodChips();
+  wireLogFormEvents();
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+
+function renderSymptomChips() {
+  const wrap = document.getElementById('symptomChips');
+  const options = [...SYMPTOM_PRESETS, 'Other'];
+  wrap.innerHTML = options.map(s => {
+    const val = s === 'Other' ? '__custom__' : s;
+    const active = LogForm.symptom === val;
+    return `<button type="button" data-symptom="${val}" class="chip px-3.5 py-2 rounded-full text-sm font-medium border transition-colors"
+      style="${active ? 'background:var(--pine); color:#fff; border-color:var(--pine);' : 'background:var(--surface-2); color:var(--ink-soft); border-color:var(--line);'}">
+      ${s}
+    </button>`;
+  }).join('');
+  wrap.querySelectorAll('[data-symptom]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      LogForm.symptom = btn.getAttribute('data-symptom');
+      render_log();
+    });
+  });
+}
+
+function renderMoodChips() {
+  const wrap = document.getElementById('moodChips');
+  if (!wrap) return;
+  wrap.innerHTML = MOODS.map(m => {
+    const active = LogForm.mood === m.v;
+    return `<button type="button" data-mood="${m.v}" class="flex-1 py-2.5 rounded-xl text-sm font-medium border transition-colors"
+      style="${active ? 'background:var(--pine-soft); border-color:var(--pine); color:var(--pine-deep);' : 'background:var(--surface-2); border-color:var(--line); color:var(--ink-soft);'}">
+      <span class="block text-base mb-0.5">${m.icon}</span>${m.label}
+    </button>`;
+  }).join('');
+  wrap.querySelectorAll('[data-mood]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      LogForm.mood = LogForm.mood === btn.getAttribute('data-mood') ? '' : btn.getAttribute('data-mood');
+      renderMoodChips();
+    });
+  });
+}
+
+function wireLogFormEvents() {
+  const slider = document.getElementById('painSlider');
+  slider.addEventListener('input', () => {
+    LogForm.painLevel = Number(slider.value);
+    document.getElementById('painValueDisplay').textContent = LogForm.painLevel;
+    document.getElementById('painValueDisplay').style.color = painColor(LogForm.painLevel);
+    document.getElementById('painWordLabel').textContent = painWord(LogForm.painLevel);
+    document.getElementById('painWordLabel').style.color = painColor(LogForm.painLevel);
+    slider.style.accentColor = painColor(LogForm.painLevel);
+  });
+
+  document.getElementById('customSymptomInput').addEventListener('input', (e) => {
+    LogForm.customSymptom = e.target.value;
+  });
+
+  document.getElementById('toggleDetails').addEventListener('click', () => {
+    LogForm.detailsOpen = !LogForm.detailsOpen;
+    render_log();
+  });
+
+  const loc = document.getElementById('locationSelect');
+  if (loc) loc.addEventListener('change', () => { LogForm.location = loc.value; });
+  const dur = document.getElementById('durationSelect');
+  if (dur) dur.addEventListener('change', () => { LogForm.duration = dur.value; });
+  const trig = document.getElementById('triggersInput');
+  if (trig) trig.addEventListener('input', () => { LogForm.triggers = trig.value; });
+  const med = document.getElementById('medicationInput');
+  if (med) med.addEventListener('input', () => { LogForm.medication = med.value; });
+  const notes = document.getElementById('notesInput');
+  if (notes) notes.addEventListener('input', () => { LogForm.notes = notes.value; });
+
+  document.getElementById('saveLogBtn').addEventListener('click', saveLogEntry);
+}
+
+function saveLogEntry() {
+  const symptomFinal = LogForm.symptom === '__custom__' ? (LogForm.customSymptom || 'Unspecified').trim() : (LogForm.symptom || 'Unspecified');
+
+  const entry = {
+    id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    ts: new Date().toISOString(),
+    painLevel: LogForm.painLevel,
+    symptom: symptomFinal,
+    location: LogForm.location,
+    duration: LogForm.duration,
+    triggers: LogForm.triggers.trim(),
+    medication: LogForm.medication.trim(),
+    mood: LogForm.mood,
+    notes: LogForm.notes.trim(),
+  };
+
+  AppState.data.entries.unshift(entry);
+  queueSave();
+
+  const toast = document.getElementById('savedToast');
+  toast.classList.remove('hidden');
+  toast.classList.add('fade-up');
+  setTimeout(() => { toast.classList.add('hidden'); }, 3200);
+
+  resetLogForm();
+  render_log();
+  document.getElementById('savedToast').classList.remove('hidden');
+}
+
+/* =========================================================
+   Stage 4: History / Timeline view
+   ========================================================= */
+
+const HistoryFilter = {
+  query: '',
+  symptom: '',
+  range: 'all', // all | 7 | 30 | 90
+  editingId: null,
+};
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+function fmtTime(iso) {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function getFilteredEntries() {
+  let list = [...AppState.data.entries];
+  const q = HistoryFilter.query.trim().toLowerCase();
+  if (q) {
+    list = list.filter(e =>
+      (e.symptom || '').toLowerCase().includes(q) ||
+      (e.notes || '').toLowerCase().includes(q) ||
+      (e.triggers || '').toLowerCase().includes(q) ||
+      (e.location || '').toLowerCase().includes(q)
+    );
+  }
+  if (HistoryFilter.symptom) {
+    list = list.filter(e => e.symptom === HistoryFilter.symptom);
+  }
+  if (HistoryFilter.range !== 'all') {
+    const days = Number(HistoryFilter.range);
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    list = list.filter(e => new Date(e.ts).getTime() >= cutoff);
+  }
+  return list.sort((a, b) => new Date(b.ts) - new Date(a.ts));
+}
+
+function groupByDay(entries) {
+  const groups = [];
+  let lastKey = null;
+  entries.forEach(e => {
+    const key = new Date(e.ts).toDateString();
+    if (key !== lastKey) {
+      groups.push({ key, label: fmtDate(e.ts), items: [] });
+      lastKey = key;
+    }
+    groups[groups.length - 1].items.push(e);
+  });
+  return groups;
+}
+
+function uniqueSymptoms() {
+  return [...new Set(AppState.data.entries.map(e => e.symptom))].sort();
+}
+
+function render_history() {
+  const el = document.getElementById('view-history');
+  const filtered = getFilteredEntries();
+  const groups = groupByDay(filtered);
+  const symptoms = uniqueSymptoms();
+
+  el.innerHTML = `
+    <div class="max-w-3xl mx-auto fade-up">
+      <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
+        <div>
+          <h1 class="font-display text-2xl font-semibold">History</h1>
+          <p class="text-sm mt-1" style="color:var(--ink-soft)">${AppState.data.entries.length} total ${AppState.data.entries.length === 1 ? 'entry' : 'entries'}</p>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="flex flex-wrap gap-2.5 mb-6">
+        <div class="relative flex-1 min-w-[180px]">
+          <input id="searchInput" type="text" placeholder="Search symptom, notes, trigger…" value="${escapeHtml(HistoryFilter.query)}"
+            class="w-full pl-4 pr-4 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface);" />
+        </div>
+        <select id="symptomFilter" class="px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface);">
+          <option value="">All symptoms</option>
+          ${symptoms.map(s => `<option value="${escapeHtml(s)}" ${HistoryFilter.symptom === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+        </select>
+        <select id="rangeFilter" class="px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface);">
+          <option value="all" ${HistoryFilter.range === 'all' ? 'selected' : ''}>All time</option>
+          <option value="7" ${HistoryFilter.range === '7' ? 'selected' : ''}>Last 7 days</option>
+          <option value="30" ${HistoryFilter.range === '30' ? 'selected' : ''}>Last 30 days</option>
+          <option value="90" ${HistoryFilter.range === '90' ? 'selected' : ''}>Last 90 days</option>
+        </select>
+      </div>
+
+      ${groups.length === 0 ? `
+        <div class="text-center py-16 rounded-3xl" style="background:var(--surface-2);">
+          <p class="font-display text-lg font-semibold" style="color:var(--ink-soft)">No entries yet</p>
+          <p class="text-sm mt-1.5" style="color:var(--ink-faint)">${AppState.data.entries.length === 0 ? 'Log your first symptom to start building your timeline.' : 'Try adjusting your filters.'}</p>
+        </div>
+      ` : groups.map(g => `
+        <div class="mb-6">
+          <h3 class="text-xs font-bold uppercase tracking-wide mb-3" style="color:var(--ink-faint)">${g.label}</h3>
+          <div class="space-y-2.5">
+            ${g.items.map(e => entryCardHtml(e)).join('')}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    HistoryFilter.query = e.target.value; render_history();
+  });
+  document.getElementById('symptomFilter').addEventListener('change', (e) => {
+    HistoryFilter.symptom = e.target.value; render_history();
+  });
+  document.getElementById('rangeFilter').addEventListener('change', (e) => {
+    HistoryFilter.range = e.target.value; render_history();
+  });
+
+  document.querySelectorAll('[data-edit]').forEach(btn => {
+    btn.addEventListener('click', () => { HistoryFilter.editingId = btn.getAttribute('data-edit'); render_history(); });
+  });
+  document.querySelectorAll('[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => deleteEntry(btn.getAttribute('data-delete')));
+  });
+  document.querySelectorAll('[data-cancel-edit]').forEach(btn => {
+    btn.addEventListener('click', () => { HistoryFilter.editingId = null; render_history(); });
+  });
+  document.querySelectorAll('[data-save-edit]').forEach(btn => {
+    btn.addEventListener('click', () => saveEditedEntry(btn.getAttribute('data-save-edit')));
+  });
+}
+
+function entryCardHtml(e) {
+  if (HistoryFilter.editingId === e.id) return editCardHtml(e);
+  return `
+    <div class="rounded-2xl p-4 sm:p-5 flex items-start gap-4" style="background:var(--surface); border:1px solid var(--line);">
+      <div class="shrink-0 w-12 h-12 rounded-xl flex items-center justify-center tnum font-display font-bold text-lg"
+        style="background:color-mix(in srgb, ${painColor(e.painLevel)} 16%, white); color:${painColor(e.painLevel)};">
+        ${e.painLevel}
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-baseline justify-between gap-2 flex-wrap">
+          <span class="font-semibold text-sm">${escapeHtml(e.symptom)}</span>
+          <span class="text-xs tnum" style="color:var(--ink-faint)">${fmtTime(e.ts)}</span>
+        </div>
+        <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs" style="color:var(--ink-soft)">
+          ${e.location ? `<span>📍 ${escapeHtml(e.location)}</span>` : ''}
+          ${e.duration ? `<span>⏱ ${escapeHtml(e.duration)}</span>` : ''}
+          ${e.medication ? `<span>💊 ${escapeHtml(e.medication)}</span>` : ''}
+          ${e.triggers ? `<span>⚡ ${escapeHtml(e.triggers)}</span>` : ''}
+          ${e.mood ? `<span>${MOODS.find(m=>m.v===e.mood)?.icon || ''} ${e.mood}</span>` : ''}
+        </div>
+        ${e.notes ? `<p class="text-xs mt-2 leading-relaxed" style="color:var(--ink-soft)">${escapeHtml(e.notes)}</p>` : ''}
+      </div>
+      <div class="flex flex-col gap-1.5 shrink-0">
+        <button data-edit="${e.id}" aria-label="Edit entry" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors" style="color:var(--ink-soft)">
+          ${iconSvg('M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z', '')}
+        </button>
+        <button data-delete="${e.id}" aria-label="Delete entry" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors" style="color:var(--pain-high)">
+          ${iconSvg('M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z', '')}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function editCardHtml(e) {
+  return `
+    <div class="rounded-2xl p-4 sm:p-5" style="background:var(--pine-soft); border:1px solid var(--pine);">
+      <div class="grid sm:grid-cols-2 gap-3 mb-3">
+        <div>
+          <label class="text-xs font-semibold block mb-1">Pain level (1-10)</label>
+          <input id="edit-pain-${e.id}" type="number" min="1" max="10" value="${e.painLevel}" class="w-full px-3 py-2 rounded-lg text-sm border" style="border-color:var(--line);" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold block mb-1">Symptom</label>
+          <input id="edit-symptom-${e.id}" type="text" value="${escapeHtml(e.symptom)}" class="w-full px-3 py-2 rounded-lg text-sm border" style="border-color:var(--line);" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold block mb-1">Location</label>
+          <input id="edit-location-${e.id}" type="text" value="${escapeHtml(e.location||'')}" class="w-full px-3 py-2 rounded-lg text-sm border" style="border-color:var(--line);" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold block mb-1">Medication</label>
+          <input id="edit-medication-${e.id}" type="text" value="${escapeHtml(e.medication||'')}" class="w-full px-3 py-2 rounded-lg text-sm border" style="border-color:var(--line);" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="text-xs font-semibold block mb-1">Notes</label>
+          <textarea id="edit-notes-${e.id}" rows="2" class="w-full px-3 py-2 rounded-lg text-sm border resize-none" style="border-color:var(--line);">${escapeHtml(e.notes||'')}</textarea>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button data-save-edit="${e.id}" class="px-4 py-2 rounded-lg text-sm font-semibold text-white" style="background:var(--pine);">Save changes</button>
+        <button data-cancel-edit="${e.id}" class="px-4 py-2 rounded-lg text-sm font-semibold" style="background:var(--surface); border:1px solid var(--line);">Cancel</button>
+      </div>
+    </div>
+  `;
+}
+
+function saveEditedEntry(id) {
+  const entry = AppState.data.entries.find(e => e.id === id);
+  if (!entry) return;
+  entry.painLevel = Math.min(10, Math.max(1, Number(document.getElementById(`edit-pain-${id}`).value) || entry.painLevel));
+  entry.symptom = document.getElementById(`edit-symptom-${id}`).value.trim() || entry.symptom;
+  entry.location = document.getElementById(`edit-location-${id}`).value.trim();
+  entry.medication = document.getElementById(`edit-medication-${id}`).value.trim();
+  entry.notes = document.getElementById(`edit-notes-${id}`).value.trim();
+  HistoryFilter.editingId = null;
+  queueSave();
+  render_history();
+}
+
+function deleteEntry(id) {
+  if (!confirm('Delete this log entry? This can\'t be undone.')) return;
+  AppState.data.entries = AppState.data.entries.filter(e => e.id !== id);
+  queueSave();
+  render_history();
+}
+
+/* =========================================================
+   Stage 5: Trends view (Chart.js)
+   ========================================================= */
+
+let trendsChartInstance = null;
+let symptomChartInstance = null;
+const TrendsFilter = { range: '30' };
+
+function computeStats(entries) {
+  if (entries.length === 0) return null;
+  const avg = entries.reduce((s, e) => s + e.painLevel, 0) / entries.length;
+  const counts = {};
+  entries.forEach(e => { counts[e.symptom] = (counts[e.symptom] || 0) + 1; });
+  const topSymptom = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  const worst = entries.reduce((m, e) => e.painLevel > m.painLevel ? e : m, entries[0]);
+  const days = new Set(entries.map(e => new Date(e.ts).toDateString())).size;
+  return { avg, topSymptom, worst, days, count: entries.length, counts };
+}
+
+function render_trends() {
+  const el = document.getElementById('view-trends');
+  const all = [...AppState.data.entries].sort((a, b) => new Date(a.ts) - new Date(b.ts));
+
+  let scoped = all;
+  if (TrendsFilter.range !== 'all') {
+    const cutoff = Date.now() - Number(TrendsFilter.range) * 24 * 60 * 60 * 1000;
+    scoped = all.filter(e => new Date(e.ts).getTime() >= cutoff);
+  }
+  const stats = computeStats(scoped);
+
+  el.innerHTML = `
+    <div class="max-w-4xl mx-auto fade-up">
+      <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
+        <div>
+          <h1 class="font-display text-2xl font-semibold">Trends</h1>
+          <p class="text-sm mt-1" style="color:var(--ink-soft)">Patterns your doctor will want to see.</p>
+        </div>
+        <select id="trendsRange" class="px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface);">
+          <option value="7" ${TrendsFilter.range==='7'?'selected':''}>Last 7 days</option>
+          <option value="30" ${TrendsFilter.range==='30'?'selected':''}>Last 30 days</option>
+          <option value="90" ${TrendsFilter.range==='90'?'selected':''}>Last 90 days</option>
+          <option value="all" ${TrendsFilter.range==='all'?'selected':''}>All time</option>
+        </select>
+      </div>
+
+      ${!stats ? `
+        <div class="text-center py-16 rounded-3xl" style="background:var(--surface-2);">
+          <p class="font-display text-lg font-semibold" style="color:var(--ink-soft)">Not enough data yet</p>
+          <p class="text-sm mt-1.5" style="color:var(--ink-faint)">Log a few entries and your trends will appear here.</p>
+        </div>
+      ` : `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div class="rounded-2xl p-4" style="background:var(--surface); border:1px solid var(--line);">
+            <div class="tnum font-display text-2xl font-bold" style="color:var(--pine)">${stats.avg.toFixed(1)}</div>
+            <div class="text-xs mt-0.5" style="color:var(--ink-faint)">Avg pain level</div>
+          </div>
+          <div class="rounded-2xl p-4" style="background:var(--surface); border:1px solid var(--line);">
+            <div class="tnum font-display text-2xl font-bold" style="color:var(--pain-high)">${stats.worst.painLevel}</div>
+            <div class="text-xs mt-0.5" style="color:var(--ink-faint)">Peak level (${escapeHtml(stats.worst.symptom)})</div>
+          </div>
+          <div class="rounded-2xl p-4" style="background:var(--surface); border:1px solid var(--line);">
+            <div class="font-display text-2xl font-bold truncate" style="color:var(--ink)">${escapeHtml(stats.topSymptom[0])}</div>
+            <div class="text-xs mt-0.5" style="color:var(--ink-faint)">Most frequent (${stats.topSymptom[1]}×)</div>
+          </div>
+          <div class="rounded-2xl p-4" style="background:var(--surface); border:1px solid var(--line);">
+            <div class="tnum font-display text-2xl font-bold" style="color:var(--ink)">${stats.days}</div>
+            <div class="text-xs mt-0.5" style="color:var(--ink-faint)">Days logged</div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl p-5 sm:p-6 mb-5" style="background:var(--surface); border:1px solid var(--line);">
+          <h3 class="text-sm font-semibold mb-4">Pain level over time</h3>
+          <div style="height:260px;"><canvas id="trendsCanvas"></canvas></div>
+        </div>
+
+        <div class="rounded-3xl p-5 sm:p-6" style="background:var(--surface); border:1px solid var(--line);">
+          <h3 class="text-sm font-semibold mb-4">Symptom frequency</h3>
+          <div style="height:220px;"><canvas id="symptomCanvas"></canvas></div>
+        </div>
+      `}
+    </div>
+  `;
+
+  const rangeSelect = document.getElementById('trendsRange');
+  if (rangeSelect) rangeSelect.addEventListener('change', (e) => { TrendsFilter.range = e.target.value; render_trends(); });
+
+  if (stats) drawTrendsCharts(scoped, stats);
+}
+
+function drawTrendsCharts(scoped, stats) {
+  const ctx1 = document.getElementById('trendsCanvas');
+  if (trendsChartInstance) trendsChartInstance.destroy();
+  trendsChartInstance = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: scoped.map(e => new Date(e.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
+      datasets: [{
+        label: 'Pain level',
+        data: scoped.map(e => e.painLevel),
+        borderColor: '#2F5D53',
+        backgroundColor: 'rgba(47,93,83,0.08)',
+        pointBackgroundColor: scoped.map(e => e.painLevel <= 3 ? '#5B8C6E' : e.painLevel <= 6 ? '#D9A441' : '#C1442D'),
+        pointRadius: 4,
+        tension: 0.35,
+        fill: true,
+        borderWidth: 2.5,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: (c) => `Pain: ${c.raw} — ${scoped[c.dataIndex].symptom}`
+      } } },
+      scales: {
+        y: { min: 0, max: 10, ticks: { stepSize: 2 }, grid: { color: '#EFF2ED' } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+
+  const ctx2 = document.getElementById('symptomCanvas');
+  if (symptomChartInstance) symptomChartInstance.destroy();
+  const sorted = Object.entries(stats.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  symptomChartInstance = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(s => s[0]),
+      datasets: [{ data: sorted.map(s => s[1]), backgroundColor: '#2F5D53', borderRadius: 6, maxBarThickness: 34 }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { ticks: { stepSize: 1 }, grid: { color: '#EFF2ED' } }, y: { grid: { display: false } } }
+    }
+  });
+}
+
+/* =========================================================
+   Stage 6: Report view — PDF export for the doctor + CSV
+   ========================================================= */
+
+const ReportFilter = { range: '30', includeNotes: true, includeMood: true };
+
+function getReportEntries() {
+  let list = [...AppState.data.entries].sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  if (ReportFilter.range !== 'all') {
+    const cutoff = Date.now() - Number(ReportFilter.range) * 24 * 60 * 60 * 1000;
+    list = list.filter(e => new Date(e.ts).getTime() >= cutoff);
+  }
+  return list;
+}
+
+function render_report() {
+  const el = document.getElementById('view-report');
+  const entries = getReportEntries();
+  const stats = computeStats(entries);
+
+  el.innerHTML = `
+    <div class="max-w-3xl mx-auto fade-up">
+      <h1 class="font-display text-2xl font-semibold mb-1">Report for your doctor</h1>
+      <p class="text-sm mb-6" style="color:var(--ink-soft)">A clean, chronological summary you can hand over or email — no jargon, just the facts.</p>
+
+      <div class="rounded-3xl p-5 sm:p-6 mb-5" style="background:var(--surface); border:1px solid var(--line);">
+        <h3 class="text-sm font-semibold mb-4">Report settings</h3>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-xs font-semibold block mb-1.5" style="color:var(--ink-soft)">Date range</label>
+            <select id="reportRange" class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);">
+              <option value="7" ${ReportFilter.range==='7'?'selected':''}>Last 7 days</option>
+              <option value="30" ${ReportFilter.range==='30'?'selected':''}>Last 30 days</option>
+              <option value="90" ${ReportFilter.range==='90'?'selected':''}>Last 90 days</option>
+              <option value="all" ${ReportFilter.range==='all'?'selected':''}>All time</option>
+            </select>
+          </div>
+          <div class="flex items-end gap-5 pb-1">
+            <label class="flex items-center gap-2 text-sm">
+              <input id="includeNotes" type="checkbox" ${ReportFilter.includeNotes?'checked':''} class="w-4 h-4 rounded" style="accent-color:var(--pine)" />
+              Include notes
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input id="includeMood" type="checkbox" ${ReportFilter.includeMood?'checked':''} class="w-4 h-4 rounded" style="accent-color:var(--pine)" />
+              Include mood
+            </label>
+          </div>
+        </div>
+      </div>
+
+      ${entries.length === 0 ? `
+        <div class="text-center py-16 rounded-3xl" style="background:var(--surface-2);">
+          <p class="font-display text-lg font-semibold" style="color:var(--ink-soft)">Nothing to report yet</p>
+          <p class="text-sm mt-1.5" style="color:var(--ink-faint)">Log a few entries, then come back to build your report.</p>
+        </div>
+      ` : `
+        <div class="flex flex-wrap gap-3 mb-6">
+          <button id="downloadPdfBtn" class="flex-1 min-w-[200px] py-3.5 rounded-2xl text-white font-semibold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+            style="background:var(--pine); box-shadow:var(--shadow-md);">
+            ${iconSvg('M12 3v12m0 0l-4-4m4 4l4-4M5 21h14','')} Download PDF for doctor
+          </button>
+          <button id="downloadCsvBtn" class="py-3.5 px-5 rounded-2xl font-semibold text-sm border transition-colors" style="border-color:var(--line); color:var(--ink);">
+            Export CSV
+          </button>
+          <button id="printBtn" class="py-3.5 px-5 rounded-2xl font-semibold text-sm border transition-colors" style="border-color:var(--line); color:var(--ink);">
+            Print
+          </button>
+        </div>
+
+        <div class="rounded-3xl p-5 sm:p-6" style="background:var(--surface); border:1px solid var(--line);">
+          <h3 class="text-sm font-semibold mb-1">Preview</h3>
+          <p class="text-xs mb-4" style="color:var(--ink-faint)">${entries.length} entries · ${fmtDate(entries[0].ts)} – ${fmtDate(entries[entries.length-1].ts)}</p>
+          <div class="max-h-[420px] overflow-y-auto rounded-xl border" style="border-color:var(--line);">
+            <table class="w-full text-sm">
+              <thead class="sticky top-0" style="background:var(--surface-2);">
+                <tr class="text-left">
+                  <th class="px-3 py-2.5 font-semibold text-xs" style="color:var(--ink-soft)">Date / Time</th>
+                  <th class="px-3 py-2.5 font-semibold text-xs" style="color:var(--ink-soft)">Pain</th>
+                  <th class="px-3 py-2.5 font-semibold text-xs" style="color:var(--ink-soft)">Symptom</th>
+                  <th class="px-3 py-2.5 font-semibold text-xs" style="color:var(--ink-soft)">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${entries.slice().reverse().map(e => `
+                  <tr class="border-t" style="border-color:var(--line);">
+                    <td class="px-3 py-2.5 tnum whitespace-nowrap" style="color:var(--ink-soft)">${fmtDate(e.ts)}, ${fmtTime(e.ts)}</td>
+                    <td class="px-3 py-2.5 tnum font-semibold" style="color:${painColor(e.painLevel)}">${e.painLevel}/10</td>
+                    <td class="px-3 py-2.5">${escapeHtml(e.symptom)}</td>
+                    <td class="px-3 py-2.5" style="color:var(--ink-soft)">${escapeHtml([e.location, e.duration, e.medication ? 'Took: '+e.medication : '', e.triggers ? 'Trigger: '+e.triggers : ''].filter(Boolean).join(' · '))}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+
+  const rangeSel = document.getElementById('reportRange');
+  if (rangeSel) rangeSel.addEventListener('change', (e) => { ReportFilter.range = e.target.value; render_report(); });
+  const inNotes = document.getElementById('includeNotes');
+  if (inNotes) inNotes.addEventListener('change', (e) => { ReportFilter.includeNotes = e.target.checked; });
+  const inMood = document.getElementById('includeMood');
+  if (inMood) inMood.addEventListener('change', (e) => { ReportFilter.includeMood = e.target.checked; });
+
+  const pdfBtn = document.getElementById('downloadPdfBtn');
+  if (pdfBtn) pdfBtn.addEventListener('click', generatePdfReport);
+  const csvBtn = document.getElementById('downloadCsvBtn');
+  if (csvBtn) csvBtn.addEventListener('click', downloadCsv);
+  const printBtn = document.getElementById('printBtn');
+  if (printBtn) printBtn.addEventListener('click', () => window.print());
+}
+
+function generatePdfReport() {
+  const entries = getReportEntries();
+  if (entries.length === 0) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const stats = computeStats(entries);
+  const marginX = 48;
+  let y = 56;
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(23,33,29);
+  doc.text('Symptom & Pain Journal — Report', marginX, y);
+  y += 22;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(90,100,94);
+  doc.text(`Range: ${fmtDate(entries[0].ts)} to ${fmtDate(entries[entries.length-1].ts)}  ·  Generated ${fmtDate(new Date().toISOString())}`, marginX, y);
+  y += 26;
+
+  doc.setDrawColor(221,227,220); doc.line(marginX, y, 564, y); y += 20;
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(23,33,29);
+  doc.text('Summary', marginX, y); y += 18;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60,70,64);
+  const summaryLines = [
+    `Total entries: ${stats.count}  ·  Days logged: ${stats.days}`,
+    `Average pain level: ${stats.avg.toFixed(1)} / 10`,
+    `Peak pain level: ${stats.worst.painLevel} / 10 (${stats.worst.symptom} on ${fmtDate(stats.worst.ts)})`,
+    `Most frequent symptom: ${stats.topSymptom[0]} (${stats.topSymptom[1]} occurrences)`,
+  ];
+  summaryLines.forEach(line => { doc.text(line, marginX, y); y += 15; });
+  y += 12;
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(23,33,29);
+  doc.text('Chronological log', marginX, y); y += 8;
+
+  const rows = entries.slice().reverse().map(e => {
+    const detailParts = [];
+    if (e.location) detailParts.push('Location: ' + e.location);
+    if (e.duration) detailParts.push('Duration: ' + e.duration);
+    if (e.medication) detailParts.push('Medication: ' + e.medication);
+    if (e.triggers) detailParts.push('Trigger: ' + e.triggers);
+    if (ReportFilter.includeMood && e.mood) detailParts.push('Mood: ' + e.mood);
+    if (ReportFilter.includeNotes && e.notes) detailParts.push('Notes: ' + e.notes);
+    return [
+      `${fmtDate(e.ts)}\n${fmtTime(e.ts)}`,
+      `${e.painLevel}/10`,
+      e.symptom,
+      detailParts.join('\n') || '—'
+    ];
+  });
+
+  doc.autoTable ? doc.autoTable({
+    startY: y + 6,
+    head: [['Date / Time', 'Pain', 'Symptom', 'Detail']],
+    body: rows,
+    margin: { left: marginX, right: 48 },
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: 6, textColor: [40,48,44], lineColor: [221,227,220] },
+    headStyles: { fillColor: [47,93,83], textColor: [255,255,255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [246,247,244] },
+    columnStyles: { 0: { cellWidth: 78 }, 1: { cellWidth: 42 }, 2: { cellWidth: 90 } },
+  }) : renderPdfRowsManually(doc, rows, y + 10, marginX);
+
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8); doc.setTextColor(140,150,144);
+    doc.text('Generated with Chart — a personal symptom journal. Not a substitute for medical advice.', marginX, 780);
+    doc.text(`Page ${i} of ${pageCount}`, 520, 780);
+  }
+
+  doc.save(`symptom-report-${new Date().toISOString().slice(0,10)}.pdf`);
+}
+
+// Fallback manual table renderer in case the autotable plugin isn't loaded
+function renderPdfRowsManually(doc, rows, startY, marginX) {
+  let y = startY;
+  doc.setFontSize(9); doc.setTextColor(40,48,44);
+  rows.forEach(r => {
+    if (y > 740) { doc.addPage(); y = 56; }
+    const line = `${r[0].replace('\n',' ')}  |  ${r[1]}  |  ${r[2]}  |  ${r[3].replace(/\n/g,'; ')}`;
+    const wrapped = doc.splitTextToSize(line, 500);
+    doc.text(wrapped, marginX, y);
+    y += wrapped.length * 12 + 4;
+  });
+}
+
+function downloadCsv() {
+  const entries = getReportEntries();
+  if (entries.length === 0) return;
+  const headers = ['Date', 'Time', 'Pain Level (1-10)', 'Symptom', 'Location', 'Duration', 'Medication', 'Trigger', 'Mood', 'Notes'];
+  const rows = entries.map(e => [
+    fmtDate(e.ts), fmtTime(e.ts), e.painLevel, e.symptom, e.location || '', e.duration || '',
+    e.medication || '', e.triggers || '', e.mood || '', (e.notes || '').replace(/\n/g, ' ')
+  ]);
+  const csvEscape = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = [headers, ...rows].map(r => r.map(csvEscape).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `symptom-log-${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* =========================================================
+   Stage 7: Settings view
+   ========================================================= */
+
+const CONDITION_FOCUSES = ['General / unexplained', 'Chronic migraines', 'Back pain', 'Digestive issues', 'Joint / arthritis pain', 'Fibromyalgia', 'Other chronic condition'];
+
+function render_settings() {
+  const el = document.getElementById('view-settings');
+  const created = AppState.data.profile.createdAt ? fmtDate(AppState.data.profile.createdAt) : '—';
+
+  el.innerHTML = `
+    <div class="max-w-xl mx-auto fade-up">
+      <h1 class="font-display text-2xl font-semibold mb-1">Settings</h1>
+      <p class="text-sm mb-6" style="color:var(--ink-soft)">Your journal, your data.</p>
+
+      <div class="rounded-3xl p-5 sm:p-6 mb-5" style="background:var(--surface); border:1px solid var(--line);">
+        <h3 class="text-sm font-semibold mb-3">What are you tracking?</h3>
+        <select id="conditionSelect" class="w-full px-3.5 py-2.5 rounded-xl text-sm border" style="border-color:var(--line); background:var(--surface-2);">
+          <option value="">Not set</option>
+          ${CONDITION_FOCUSES.map(c => `<option value="${c}" ${AppState.data.profile.conditionFocus === c ? 'selected' : ''}>${c}</option>`).join('')}
+        </select>
+        <p class="text-xs mt-2" style="color:var(--ink-faint)">Helps tailor language on your report. Purely informational — never required.</p>
+      </div>
+
+      <div class="rounded-3xl p-5 sm:p-6 mb-5" style="background:var(--surface); border:1px solid var(--line);">
+        <h3 class="text-sm font-semibold mb-4">Your data</h3>
+        <div class="flex items-center justify-between py-2.5">
+          <span class="text-sm" style="color:var(--ink-soft)">Journal started</span>
+          <span class="text-sm font-medium tnum">${created}</span>
+        </div>
+        <div class="flex items-center justify-between py-2.5 border-t" style="border-color:var(--line);">
+          <span class="text-sm" style="color:var(--ink-soft)">Total entries</span>
+          <span class="text-sm font-medium tnum">${AppState.data.entries.length}</span>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2.5">
+          <button id="backupBtn" class="px-4 py-2.5 rounded-xl text-sm font-semibold border" style="border-color:var(--line);">Download backup (JSON)</button>
+          <label class="px-4 py-2.5 rounded-xl text-sm font-semibold border cursor-pointer" style="border-color:var(--line);">
+            Restore from backup
+            <input id="restoreInput" type="file" accept="application/json" class="hidden" />
+          </label>
+          <button id="clearDataBtn" class="px-4 py-2.5 rounded-xl text-sm font-semibold" style="color:var(--pain-high);">Clear all data</button>
+        </div>
+      </div>
+
+      <div class="rounded-3xl p-5 sm:p-6" style="background:var(--pine-soft); border:1px solid var(--pine);">
+        <h3 class="text-sm font-semibold mb-2" style="color:var(--pine-deep)">Privacy</h3>
+        <p class="text-xs leading-relaxed" style="color:var(--pine-deep)">
+          Everything you log is stored privately in this browser's local storage, on this device — nothing is shared, sold, or sent
+          to any server. There is no account and no sign-in. The only time your data leaves the app is when you choose to export
+          a PDF, CSV, or backup file yourself. Because it's tied to this browser, use "Download backup" before clearing browser
+          data or switching devices, and "Restore from backup" to bring your history back. This tool is for personal tracking and
+          communication with your care team — it doesn't diagnose or replace medical advice.
+        </p>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('conditionSelect').addEventListener('change', (e) => {
+    AppState.data.profile.conditionFocus = e.target.value;
+    queueSave();
+  });
+
+  document.getElementById('backupBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(AppState.data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `chart-backup-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('restoreInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed.entries || !Array.isArray(parsed.entries)) throw new Error('Invalid backup file');
+      if (!confirm(`This will replace your current ${AppState.data.entries.length} entries with ${parsed.entries.length} entries from the backup. Continue?`)) return;
+      AppState.data = parsed;
+      queueSave();
+      render_settings();
+      alert('Backup restored.');
+    } catch (err) {
+      alert('Could not read that file. Please choose a valid Chart backup (.json).');
+    }
+  });
+
+  document.getElementById('clearDataBtn').addEventListener('click', () => {
+    if (!confirm('This will permanently delete all logged entries. This cannot be undone. Continue?')) return;
+    if (!confirm('Are you absolutely sure? Consider downloading a backup first.')) return;
+    AppState.data = structuredClone(DEFAULT_DATA);
+    AppState.data.profile.createdAt = new Date().toISOString();
+    queueSave();
+    render_settings();
+  });
+}
+</script>
+</body>
+</html>
