@@ -16,7 +16,7 @@ renderNav = function () {
   const btn = t => `<button data-tab="${t.id}" aria-current="${on(t.id)}" class="flex flex-col items-center justify-center gap-1" style="color:${on(t.id) ? 'var(--pine)' : 'var(--ink-soft)'}">${iconSvg(t.icon, 'mx-auto')}<span class="text-[11px] font-medium">${t.label}</span></button>`;
   const main = TABS.filter(t => t.id !== 'settings');
   const m = main.map(btn);
-  m.splice(2, 0, '<button class="fab" data-tab="log" aria-label="Log a symptom">+</button>');
+  m.splice(3, 0, '<button class="fab" data-tab="log" aria-label="Log a symptom">+</button>');
   document.getElementById('mobileTabs').innerHTML = m.join('');
   document.getElementById('desktopTabs').innerHTML = main.map(t => `<button data-tab="${t.id}" class="text-sm font-medium px-4 py-2 rounded-full" style="${on(t.id) ? 'background:var(--pine-soft)' : ''}">${t.label}</button>`).join('') + '<button class="cta text-sm" data-tab="log">+ Log</button>';
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setActiveTab(b.dataset.tab));
