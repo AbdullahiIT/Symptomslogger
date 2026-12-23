@@ -1,5 +1,5 @@
 module.exports = {
-  content: ["./index.html"],
+  content: ["./app.js", "./index.html"],
   theme: { extend: {} },
   plugins: [],
 };
