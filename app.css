@@ -56,3 +56,29 @@ main .mb-6,main .mb-5{margin-bottom:12px!important}
   #view-trends div:has(>div>#symptomCanvas){display:inline-block;width:calc(50% - 10px);vertical-align:top}
   #view-trends div:has(>div>canvas)>div{height:260px!important}
 }
+/* Compact pass */
+#appRoot>header>div{height:54px}
+#gear{font-size:20px}
+main{padding-top:12px!important}
+.dash,.stats{gap:10px}
+.card,.hero,main .rounded-3xl{padding:14px!important;border-radius:16px!important}
+.card,main .rounded-2xl,main .rounded-3xl{box-shadow:0 1px 3px rgba(23,33,29,.06)}
+.hero{background:linear-gradient(145deg,#2F5D53,#19372F)}
+.dash h2{font-size:14px;margin-bottom:8px}
+.stats .card{padding:10px 12px!important}
+.stat{font-size:22px;line-height:1.2}
+.soft{font-size:12px}
+.quicks{gap:6px}.quick{padding:9px 10px;font-size:13px;border-radius:10px}
+.row{padding:7px 0;gap:10px}.lvl{width:34px;height:34px;border-radius:11px}
+.view-panel h1{font-size:21px!important}
+#view-trends div:has(>div>canvas)>div{height:220px!important}
+#view-history .p-4{padding:9px 12px!important}
+#view-history .w-12{width:38px;height:38px}
+#sheet{padding-top:38px}
+#sheet .mb-5{margin-bottom:8px}#sheet .mt-7{margin-top:14px}#sheet .mt-6{margin-top:10px}
+#sheet .chip{padding:6px 12px}#saveLogBtn{padding:12px}
+@media(min-width:768px){
+  .dash{grid-template-columns:repeat(2,1fr)}
+  .dash header{grid-column:1}.dash .stats{grid-column:2;grid-row:1}
+}
+#sheet .text-right{display:none}

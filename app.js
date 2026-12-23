@@ -78,3 +78,9 @@ saveLogEntry = function () {
 addEventListener('pagehide', () => { if (AppState.ready) Store.save(AppState.data); });
 if (!location.search.includes('about')) enterApp('today');
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js');
+
+// New logo in the header and browser tab
+const brand = document.querySelector('#appRoot header > div > div');
+brand.innerHTML = '<img src="logo.svg" width="30" height="30" alt=""><span class="font-display font-bold text-lg">Chart</span>';
+document.querySelector('link[rel="icon"]').href = 'logo.svg';
+document.getElementById('gear').textContent = '⚙︎';
