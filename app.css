@@ -89,3 +89,4 @@ main{padding-top:12px!important}
 .obs .full{grid-column:1/-1}
 @media(min-width:768px){.obs{grid-template-columns:repeat(6,minmax(0,1fr))}div.obs{grid-template-columns:repeat(5,minmax(0,1fr))}.obs .full{grid-column:span 3}.obs button.full,.obs p.full{grid-column:1/-1}}
 @media(min-width:768px){main{padding-bottom:16px!important}}
+#view-today .dash>:nth-last-child(2){order:1}
