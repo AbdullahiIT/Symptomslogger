@@ -32,3 +32,27 @@ main{max-width:64rem!important;padding:16px 16px 96px!important}
 .row{padding:10px 0}.row:last-child{border:0}
 #view-history>div,#view-report>div,#view-settings>div{max-width:none}
 @media(min-width:768px){.dash{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+body:has(#appRoot:not(.hidden))>:not(#appRoot,#sheet,#toast,script){display:none!important}
+/* One width, gutter, title size and card shape on every screen */
+main,#appRoot>header>div{max-width:60rem!important}
+#appRoot>header>div{padding:0 16px!important}
+.view-panel:not(#view-log)>div{max-width:none!important}
+.view-panel h1{font-size:24px!important;line-height:1.25}
+main .rounded-2xl,main .rounded-3xl{border-radius:18px!important}
+main .rounded-3xl,.card,.hero{padding:16px!important}
+main .mb-6,main .mb-5{margin-bottom:12px!important}
+#view-history .p-4{padding:12px!important;align-items:center;gap:12px}
+#view-history .flex-col{flex-direction:row}
+#view-history h3{margin-bottom:8px}
+#view-history .space-y-6>*{margin-top:16px}
+#view-history .flex-wrap>.relative{flex-basis:100%}
+#view-history select{flex:1}
+#downloadPdfBtn{flex-basis:100%}
+#downloadCsvBtn,#printBtn{flex:1}
+@media(min-width:768px){
+  #view-history .flex-wrap>.relative{flex-basis:0}
+  #view-history select{flex:none}
+  #view-trends div:has(>div>#trendsCanvas){display:inline-block;width:calc(50% - 10px);margin:0 12px 0 0;vertical-align:top}
+  #view-trends div:has(>div>#symptomCanvas){display:inline-block;width:calc(50% - 10px);vertical-align:top}
+  #view-trends div:has(>div>canvas)>div{height:260px!important}
+}
